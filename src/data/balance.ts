@@ -1,0 +1,15 @@
+export const B = {
+  realMsPerDay:300_000, offlineCapDays:4, maxCapital:9_000_000, maxAI:12, maxSalary:29_500,
+  research:{equipmentUnitCost:50000,equipmentDepreciationDays:1825,baseWorkload:90, frontierPenalty:0.17, budgetScale:500, equipmentScale:2, knowhowGain:0.04, coordination:0.8, maxBudgetAcceleration:8},
+  manufacturing:{factoryCost:800_000,fabCost:3_000_000,processUpgradeBase:250_000,factoryCapacity:160,fabCapacity:12,assemblyCost:130,odmCost:320,rampStart:0.35,rampDaily:0.024,maintenanceDecay:0.002,maintenanceCost:10_000,depreciationDays:3650,overtimeMultiplier:1.35,overtimeDefects:0.035,componentBatches:30},
+  components:{designFee:20000,dailyWork:0.025,waferCost:1200,baseUnitCost:150},
+  b2b:{leadDays:7,latePenaltyRate:0.02},
+  employees:{salary:18_000,hireDays:7,hireFee:1500,trainingCost:300,trainingGain:0.002,turnover:0.0003},
+  finance:{loanRate:0.08,maxLeverage:1.2,ipoFee:50_000,minimumIPOValuation:1_000_000,distressDays:90,valuationRevenue:2.5,valuationProfit:12,inventoryWriteDown:0.00015},
+  market:{populationScale:0.00012,initialAwareness:0.15,initialReputation:0.55,outsideUtility:0.5,reviewSpeed:0.04,loyaltyBonus:0.65,waitRatio:0.35,delayRatio:0.3,warrantyRate:0.005,warrantyCost:0.22,maxHistory:730,newsLimit:400,priceScale:12_000,economicCycleDays:720,confidenceBase:0.88,confidenceAmplitude:0.16,growthAmplitude:0.018,premiumCycleBase:0.9,premiumCycleAmplitude:0.15,recessionUpgradeDelay:0.28,budgetCyclePreference:0.45,premiumCyclePreference:0.35},
+  marketing:{reachPerDollar:4,saturation:0.7,decay:0.996,brandDecay:0.9995},
+  ai:{strategicDays:30,operationalDays:7,initialCapital:6_000_000},
+  engineering:{dailyWork:0.04,dailyCost:900,validationWork:0.05,multiSourceIntegrationCost:12_000},
+  software:{dailyProgress:0.005,developerGrowth:0.008,serviceConversion:0.08},
+  performance:{baselineCpu:30,thermalWatts:6,displayPower:1.2,batteryDensity:0.0007,materialDensity:{'鋁合金':2.7,'鈦合金':4.5,'塑膠':1.2}},
+} as const;

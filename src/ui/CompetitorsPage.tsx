@@ -1,0 +1,16 @@
+import {useState} from 'react';
+import {categories} from '../data/catalog';
+import {derivePerformance} from '../engine/design';
+import type {GameState} from '../engine/model';
+import {ProductViewer} from '../rendering/ProductViewer';
+
+const money=(n:number)=>new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',maximumFractionDigits:0}).format(n);
+export function CompetitorsPage({state}:{state:GameState}){
+ const companies=state.companies.filter(c=>c.id!==state.playerId),publicProducts=state.products.filter(p=>p.companyId!==state.playerId&&p.launchDay!==null),[selectedId,setSelectedId]=useState(''),selected=publicProducts.find(p=>p.id===selectedId)??publicProducts.at(-1);
+ const recent=state.marketHistory.filter(r=>r.day>state.day-30),marketSales=recent.reduce((n,r)=>n+r.sales,0);
+ return <><div className="page-heading"><div><div className="eyebrow">競爭情報</div><h1>同一個市場，同一套規則</h1><p>競爭公司會採購、研發、量產、定價與行銷；上市前資料保持不公開。</p></div></div><div className="card-grid">{companies.map(company=>{const sales=recent.filter(r=>r.companyId===company.id).reduce((n,r)=>n+r.sales,0),products=publicProducts.filter(p=>p.companyId===company.id);return <article className="panel" key={company.id}><small>{company.ipo?'上市公司':'私人公司'} · 策略 {company.strategy.status==='confirmed'?'已確認':'等待更新'}</small><h2>{company.name}</h2><p>估值 {money(company.valuation)}<br/>品牌認知 {(company.awareness*100).toFixed(1)}% · 口碑 {(company.reputation*100).toFixed(1)}%<br/>近 30 日銷售 {sales.toLocaleString()} · 市占 {(marketSales?sales/marketSales*100:0).toFixed(1)}%</p><p>公開產品 {products.length} 款 · 進行中研發 {state.research.filter(r=>r.companyId===company.id&&!r.complete).length} 項</p>{products.map(p=><button key={p.id} aria-pressed={selected?.id===p.id} onClick={()=>setSelectedId(p.id)}>{p.name}</button>)}</article>;})}</div>{selected?<CompetitorProduct state={state} productId={selected.id}/>:<section className="panel"><h2>尚無公開產品</h2><p>推進時間後，競爭公司完成工程與驗證便會公開產品、售價與新聞。</p></section>}</>;
+}
+function CompetitorProduct({state,productId}:{state:GameState;productId:string}){
+ const product=state.products.find(p=>p.id===productId)!,company=state.companies.find(c=>c.id===product.companyId)!,performance=derivePerformance(state,product),skus=state.skus.filter(s=>s.productId===product.id);
+ return <section className="panel"><div className="page-heading"><div><small>{company.brand} · {categories[product.category]} · 第 {product.generation} 代</small><h2>{product.name}</h2><p>{product.lifecycle} · 累計銷售 {product.totalSales.toLocaleString()} 台</p></div></div><div className="designer-grid"><ProductViewer product={product} quality={state.settings.quality}/><div><h3>公開規格</h3><p>{product.design.width} × {product.design.height} × {product.design.thickness} mm · {performance.weight.toFixed(0)} g<br/>{product.design.displaySize} 吋 · {product.specs.resolution}p · {product.specs.refresh} Hz<br/>{product.specs.cpuCores} 核心 · {product.specs.clock} GHz · NPU {product.specs.npuTops} TOPS<br/>相機 {product.specs.megapixels} MP · 電池 {product.design.batteryWh} Wh · 支援 {product.specs.supportYears} 年</p><table className="finance-table"><thead><tr><th>SKU</th><th>RAM／儲存</th><th>售價</th></tr></thead><tbody>{skus.map(sku=><tr key={sku.id}><td>{sku.name}</td><td>{sku.ram} / {sku.storage} GB</td><td>{money(sku.price)}</td></tr>)}</tbody></table></div></div></section>;
+}

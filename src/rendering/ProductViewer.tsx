@@ -1,0 +1,26 @@
+import {Suspense,useState} from 'react';
+import {Canvas} from '@react-three/fiber';
+import {OrbitControls,RoundedBox,ContactShadows} from '@react-three/drei';
+import type {Product} from '../engine/model';
+
+type DetailMode='exterior'|'transparent'|'internal';
+
+function Body({product,mode}:{product:Product;mode:DetailMode}){
+ const d=product.design,scale=.025,w=d.width*scale,h=d.height*scale,t=d.thickness*scale,laptop=product.category==='laptop',fold=d.form.includes('摺')||d.form==='捲軸'||laptop,transparent=mode!=='exterior',showParts=mode==='internal',backColor=d.back==='玻璃'?d.color:d.back==='金屬'?'#788891':'#4c5960';
+ const material={color:d.color,metalness:d.frame==='塑膠'?.1:.7,roughness:.28,transparent,opacity:transparent?.13:1,depthWrite:!transparent},radius=Math.min(d.radius*scale,t/3,w/5),cameraX=(d.cameraX-.5)*w,cameraY=(d.cameraY-.5)*h,islandWidth=d.cameraIsland==='直列'?w*.16:w*.3,islandHeight=d.cameraIsland==='直列'?Math.min(h*.55,d.cameraCount*w*.12):w*.28;
+ return <group rotation={[0,.35,0]}>
+  <RoundedBox args={[w,h,t]} radius={radius} smoothness={3}>{transparent?<meshBasicMaterial color="#8c9b91" wireframe transparent opacity={.18}/>:<meshStandardMaterial {...material}/>}</RoundedBox>
+  {mode==='exterior'&&<><mesh position={[0,0,t/2+.005]}><planeGeometry args={[Math.max(.1,w-d.bezel*scale*2),Math.max(.1,h-d.bezel*scale*2)]}/><meshStandardMaterial color="#152936" roughness={.22} metalness={.2}/></mesh><RoundedBox args={[w*.94,h*.94,.01]} position={[0,0,-t/2-.008]} radius={radius*.8} smoothness={2}><meshStandardMaterial color={backColor} metalness={d.back==='金屬'?.75:.2} roughness={d.back==='玻璃'?.18:.5}/></RoundedBox></>}
+  {mode==='exterior'&&d.cameraCount>0&&(d.cameraIsland==='圓形'?<mesh position={[cameraX,cameraY,-t/2-.035]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[Math.max(islandWidth,islandHeight)/2,Math.max(islandWidth,islandHeight)/2,.04,32]}/><meshStandardMaterial color="#202830" metalness={.75} roughness={.2}/></mesh>:<RoundedBox args={[islandWidth,islandHeight,.04]} position={[cameraX,cameraY,-t/2-.035]} radius={Math.min(islandWidth,islandHeight)*.18} smoothness={2}><meshStandardMaterial color="#202830" metalness={.75} roughness={.2}/></RoundedBox>)}
+  {mode==='exterior'&&Array.from({length:d.cameraCount},(_,i)=>{const vertical=d.cameraIsland==='直列',cols=vertical?1:2,col=i%cols,row=Math.floor(i/cols),x=cameraX+(col-(cols-1)/2)*islandWidth*.42,y=cameraY+(row-(Math.ceil(d.cameraCount/cols)-1)/2)*Math.min(islandHeight*.38,w*.1);return <mesh key={i} position={[x,y,-t/2-.066]} rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[w*.045,w*.045,.035,24]}/><meshStandardMaterial color="#07111a" metalness={.85} roughness={.08}/></mesh>;})}
+  {mode==='exterior'&&Array.from({length:d.ports},(_,i)=><mesh key={i} position={[(i-(d.ports-1)/2)*Math.min(.25,w/Math.max(1,d.ports)),-h/2-.002,0]}><boxGeometry args={[w*.09,.008,t*.3]}/><meshStandardMaterial color="#101218"/></mesh>)}
+  {mode==='exterior'&&<mesh position={[w/2+.012,(d.buttonY-.5)*h,0]}><boxGeometry args={[.025,h*.12,t*.5]}/><meshStandardMaterial color={d.color} metalness={.8}/></mesh>}
+  {fold&&<group position={[0,laptop?-h/2:0,t/2]} rotation={laptop?[-(Math.PI-d.foldAngle*Math.PI/180),0,0]:d.foldDirection==='vertical'?[0,d.foldAngle*Math.PI/180,0]:[d.foldAngle*Math.PI/180,0,0]}><RoundedBox args={[w,laptop?h:h/2,t*.7]} position={[0,laptop?-h/2:h/4,0]} radius={radius} smoothness={3}>{transparent?<meshBasicMaterial color="#8c9b91" wireframe transparent opacity={.18}/>:<meshStandardMaterial {...material}/>}</RoundedBox></group>}
+  {showParts&&d.parts.map(part=><mesh key={part.id} position={part.position.map(v=>v*scale) as [number,number,number]}><boxGeometry args={part.size.map(v=>v*scale) as [number,number,number]}/><meshStandardMaterial color={part.color} roughness={.5}/></mesh>)}
+ </group>;
+}
+
+export function ProductViewer({product,quality='high'}:{product:Product;quality?:'low'|'high'}){
+ const [mode,setMode]=useState<DetailMode>('exterior'),[view,setView]=useState<'front'|'back'|'side'>('front'),max=Math.max(product.design.height,product.design.width)*.025,position:[number,number,number]=view==='back'?[0,0,-max*1.8]:view==='side'?[max*1.8,0,0]:[0,0,max*1.8];
+ return <div className="product-viewer"><div className="view-tools"><div>{(['front','back','side'] as const).map((v,i)=><button key={v} aria-pressed={view===v} onClick={()=>setView(v)}>{['正面','背面','側面'][i]}</button>)}</div><div>{(['exterior','transparent','internal'] as const).map((value,i)=><button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{['外觀','透明','內部'][i]}</button>)}</div></div><Canvas key={view} frameloop="demand" dpr={quality==='low'?1:[1,1.5]} camera={{position,fov:38,near:.01,far:200}}><color attach="background" args={['#e8ece7']}/><ambientLight intensity={1.4}/><directionalLight position={[4,6,8]} intensity={3}/><directionalLight position={[-4,-2,-6]} intensity={2}/><Suspense fallback={null}><Body product={product} mode={mode}/><ContactShadows position={[0,-max/2-.2,0]} opacity={.2} scale={max*3} blur={2} far={max}/></Suspense><OrbitControls makeDefault enablePan={false} minDistance={max*.7} maxDistance={max*4}/></Canvas><span className="viewer-hint">拖曳旋轉 · 滾輪縮放 · 即時工程模型</span></div>;
+}

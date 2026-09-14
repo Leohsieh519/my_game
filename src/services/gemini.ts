@@ -26,7 +26,7 @@ const responseSchema={type:'object',properties:{strategy:{type:'object',properti
 type Fetcher=(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>;
 export class GeminiScheduler {
  private config:GeminiConfig;private nextRequestAt=0;private cursor=0;private cooldown=new Map<number,number>();private invalid=new Map<number,string>();
- constructor(config:GeminiConfig,private fetcher:Fetcher=fetch,private wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms)),private now:()=>number=Date.now){this.config=configSchema.parse(config);}
+ constructor(config:GeminiConfig,private fetcher:Fetcher=(input,init)=>globalThis.fetch(input,init),private wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms)),private now:()=>number=Date.now){this.config=configSchema.parse(config);}
  configure(config:GeminiConfig){this.config=configSchema.parse(config);this.invalid.clear();this.cooldown.clear();}
  statuses():GeminiKeyStatus[]{return this.config.keys.map((_,index)=>this.invalid.has(index)?{index,state:'無效',lastError:this.invalid.get(index)}:this.cooldown.get(index)!>this.now()?{index,state:'冷卻中'}:{index,state:'可用'});}
  private keyIndex(){for(let offset=0;offset<this.config.keys.length;offset++){const index=(this.cursor+offset)%this.config.keys.length;if(!this.invalid.has(index)&&(this.cooldown.get(index)??0)<=this.now()){this.cursor=(index+1)%this.config.keys.length;return index;}}return -1;}

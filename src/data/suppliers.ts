@@ -1,5 +1,6 @@
 import {categories,domainFor} from './catalog';
 import {gameDate,yearOf,type Component,type FoundryOffer,type GameState,type Offer} from '../engine/model';
+import {generatedDetails} from '../engine/hardware';
 
 type ExternalCategory='cpu'|'gpu'|'soc'|'npu'|'modem'|'ram'|'memory'|'storage'|'display'|'sensor'|'battery';
 type Positioning=NonNullable<Offer['positioning']>;
@@ -42,7 +43,8 @@ function makeComponent(profile:SupplierProfile,category:ExternalCategory,year:nu
  const progress=progression(year),performance=(1+(progress-1)*progressWeight[category])*(profile.positioning==='高階'?1.08:profile.positioning==='平價'?0.9:1);
  const chip=['cpu','gpu','soc','npu','modem'].includes(category),node=chip?Math.max(1.4,65*Math.pow(0.84,Math.min(30,year-2007))):0;
  const efficiency=1+(progress-1)*0.55,power=basePower[category]*(1+(performance-1)*0.35)/efficiency;
- return {id:componentId(profile.id,category,year),companyId:null,name:generationName(profile.families[category]!,year),category,domain:domainFor(category),year,level:Math.min(100,1+Math.floor((year-2007)/4)),technologyId:null,performance,power,size:dimensions[category],unitCost:Math.round(basePrice[category]*profile.price*(1+Math.min(4,Math.max(0,year-2007)*0.018))),quality:profile.quality,reliability:profile.reliability,maturity:Math.max(0.72,profile.quality-0.04),node,dieArea:chip?Math.round(70+performance*28):0,source:'外購'};
+ const component:Component={id:componentId(profile.id,category,year),companyId:null,name:generationName(profile.families[category]!,year),category,domain:domainFor(category),year,level:Math.min(100,1+Math.floor((year-2007)/4)),technologyId:null,performance,power,size:dimensions[category],unitCost:Math.round(basePrice[category]*profile.price*(1+Math.min(4,Math.max(0,year-2007)*0.018))),quality:profile.quality,reliability:profile.reliability,maturity:Math.max(0.72,profile.quality-0.04),node,dieArea:chip?Math.round(70+performance*28):0,source:'外購'};
+ component.details=generatedDetails(component);return component;
 }
 function makeOffer(profile:SupplierProfile,category:ExternalCategory,year:number,component:Component):Offer{
  return {id:offerId(profile.id,category,year),componentId:component.id,price:component.unitCost,moq:profile.moq,leadTime:profile.leadTime,capacity:profile.capacity,quality:profile.quality,reliability:profile.reliability,discount:profile.positioning==='平價'?0.07:0.05,term:90,cancellationFee:0.12,availableFrom:year,availableUntil:year+1,positioning:profile.positioning};

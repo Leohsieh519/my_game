@@ -1,7 +1,8 @@
 import {freeTeamCapacity} from './research';
 import { categories } from '../data/catalog';
 import { B } from '../data/balance';
-import { defaultDesign, defaultSpecs, engineeringIssues } from './design';
+import { autoLayout, defaultDesign, defaultSpecs, engineeringIssues } from './design';
+import {applyComponentSpecifications,componentDetails} from './hardware';
 import { assertAmount, spend } from './finance';
 import {multiSourceCount,setSourcing,sourcingUnitCost} from './sourcing';
 import { byId, clamp, uid, type Category, type GameState, type Product, type ProductLine, type Segment, type SKU } from './model';
@@ -24,7 +25,14 @@ export function addSKU(s:GameState,companyId:string,productId:string,input:Pick<
  const p=byId(s.products,productId);if(p.companyId!==companyId)throw new Error('無法更動其他公司的 SKU。');if(!input.name.trim())throw new Error('請輸入 SKU 名稱。');for(const v of [input.ram,input.storage,input.price,input.allocation])assertAmount(v);if(input.allocation>1||s.skus.filter(x=>x.productId===p.id).reduce((n,x)=>n+x.allocation,0)+input.allocation>1+1e-9)throw new Error('SKU 生產分配超過 100%。');
  const sku:SKU={...input,id:uid(s,'sku'),productId,name:input.name.trim(),inventory:0,inventoryValue:0,sales:0,manufactured:0};s.skus.push(sku);return sku;
 }
-export function selectComponent(s:GameState,companyId:string,productId:string,slot:Category,componentId:string){setSourcing(s,companyId,productId,slot,{[componentId]:1});}
+function clearSlot(s:GameState,p:Product,slot:Category){for(const id of Object.keys(p.suppliers))if(s.components.find(c=>c.id===id)?.category===slot)delete p.suppliers[id];delete p.components[slot];}
+export function selectComponent(s:GameState,companyId:string,productId:string,slot:Category,componentId:string){
+ const p=byId(s.products,productId),component=byId(s.components,componentId);setSourcing(s,companyId,productId,slot,{[componentId]:1});
+ if(slot==='soc')for(const integrated of componentDetails(component).integrates??[])if(integrated!=='gpu'||!['laptop','desktop','miniPC','workstation','aio'].includes(p.category))clearSlot(s,p,integrated);
+ if(slot==='cpu')clearSlot(s,p,'soc');
+ applyComponentSpecifications(s,p,component);
+ if(slot==='battery')p.design.parts=autoLayout(p.design,(componentDetails(component).energyDensity??700)/1_000_000);
+}
 export function configurationCost(p:Product,sku?:SKU){
  const sp=p.specs;
  const memory=Math.max(0,(sku?.ram??sp.ram)-2)*80+Math.max(0,(sku?.storage??sp.storage)-32)*2;

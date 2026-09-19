@@ -7,7 +7,7 @@ import { byId, type GameState, type Category, type Domain, type Segment } from '
 import { autoLayout,editableSpecificationSchema } from './design';
 import { createLine,createGeneration,addSKU,beginEngineering,launch,selectComponent } from './products';
 import { startResearch,allocateTeam,hire,layoff,addTeam,investEquipment } from './research';
-import { orderComponent,cancelOrder,clearInventory,reserveRepairInventory } from './procurement';
+import { orderComponent,orderProductComponents,cancelOrder,clearInventory,reserveRepairInventory } from './procurement';
 import { buildAsset,allocateAsset,maintainAsset,sellAsset,upgradeFab } from './manufacturing';
 import { borrow,repay,raiseEquity,updateFinancialProfit } from './finance';
 import { startCampaign } from './marketing';
@@ -15,6 +15,7 @@ import { createOS,createService,latestOSRelease,releaseOS,serviceKinds,startOSVe
 import { endProduct,extendSupport } from './lifecycle';
 import {setSourcing} from './sourcing';
 import {orderFoundry} from './foundry';
+import {componentDetails} from './hardware';
 const id=z.string().min(1).max(120),name=z.string().trim().min(1).max(100),money=z.number().finite().min(0).max(1e12),ratio=z.number().min(0).max(1),count=z.number().int().min(0).max(1e7);
 const category=z.enum(Object.keys(categories) as [Category,...Category[]]),domain=z.enum(Object.keys(domains) as [Domain,...Domain[]]),segment=z.enum(Object.keys(segments) as [Segment,...Segment[]]);
 const allocations=z.record(id,ratio).refine(x=>Object.values(x).reduce((a,b)=>a+b,0)<=1+1e-9,'分配總和不可超過 100%。');
@@ -37,7 +38,7 @@ export const actionSchema=z.discriminatedUnion('type',[
  z.strictObject({type:z.literal('skuAllocation'),productId:id,allocations}),
  z.strictObject({type:z.literal('component'),productId:id,slot:z.enum(['soc','cpu','gpu','ram','storage','display','sensor','battery','modem','mainboard']),componentId:id}),
  z.strictObject({type:z.literal('sourcing'),productId:id,slot:z.enum(['soc','cpu','gpu','ram','storage','display','sensor','battery','modem','mainboard']),allocations:sourcingAllocations}),
- z.strictObject({type:z.literal('design'),productId:id,patch:z.strictObject({height:z.number().min(20).max(1000).optional(),width:z.number().min(20).max(1000).optional(),thickness:z.number().min(3).max(600).optional(),displaySize:z.number().min(0.5).max(60).optional(),bezel:z.number().min(0.5).max(30).optional(),radius:z.number().min(0.5).max(30).optional(),color:color.optional(),batteryWh:z.number().min(0.1).max(300).optional(),cooling:z.number().min(0.1).max(500).optional(),cameraIsland:z.enum(['方形','圓形','直列']).optional(),cameraCount:z.number().int().min(0).max(6).optional(),cameraX:ratio.optional(),cameraY:ratio.optional(),buttonY:ratio.optional(),ports:z.number().int().min(0).max(8).optional(),foldAngle:z.number().min(0).max(180).optional(),foldDirection:z.enum(['vertical','horizontal']).optional(),form:name.optional(),frame:z.enum(['鋁合金','鈦合金','塑膠']).optional(),back:z.enum(['玻璃','金屬','複合材料']).optional()}),autoLayout:z.boolean()}),
+ z.strictObject({type:z.literal('design'),productId:id,patch:z.strictObject({height:z.number().min(20).max(1000).optional(),width:z.number().min(20).max(1000).optional(),thickness:z.number().min(3).max(600).optional(),displaySize:z.number().min(0.5).max(60).optional(),screenAspect:z.number().min(1).max(3).optional(),bezel:z.number().min(0.5).max(30).optional(),forehead:z.number().min(0).max(80).optional(),chin:z.number().min(0).max(80).optional(),homeButton:z.boolean().optional(),frontCamera:z.enum(['無','上邊框','瀏海','挖孔']).optional(),radius:z.number().min(0.5).max(30).optional(),color:color.optional(),batteryWh:z.number().min(0.1).max(300).optional(),cooling:z.number().min(0.1).max(500).optional(),cameraIsland:z.enum(['方形','圓形','直列']).optional(),cameraCount:z.number().int().min(0).max(6).optional(),cameraX:ratio.optional(),cameraY:ratio.optional(),buttonY:ratio.optional(),ports:z.number().int().min(0).max(8).optional(),foldAngle:z.number().min(0).max(180).optional(),foldDirection:z.enum(['vertical','horizontal']).optional(),form:name.optional(),frame:z.enum(['鋁合金','鈦合金','塑膠']).optional(),back:z.enum(['玻璃','金屬','複合材料']).optional()}),autoLayout:z.boolean()}),
  z.strictObject({type:z.literal('specifications'),productId:id,patch:editableSpecificationSchema.partial().strict()}),
  z.strictObject({type:z.literal('productBrief'),productId:id,segment,markets:z.array(id).min(1).max(50).refine(ids=>new Set(ids).size===ids.length),releaseDay:count,priority:name,targetPrice:z.tuple([money,money]).refine(([low,high])=>low<=high)}),
  z.strictObject({type:z.literal('productOS'),productId:id,osId:id}),
@@ -53,6 +54,7 @@ export const actionSchema=z.discriminatedUnion('type',[
  z.strictObject({type:z.literal('addTeam'),name,domain}),
  z.strictObject({type:z.literal('team'),teamId:id,salary:money.max(B.maxSalary),training:money.max(10000)}),
  z.strictObject({type:z.literal('order'),supplierId:id,offerId:id,quantity:count.positive(),mode:z.enum(['spot','contract','reserved'])}),
+ z.strictObject({type:z.literal('batchOrder'),productId:id,units:count.positive(),mode:z.enum(['spot','contract','reserved'])}),
  z.strictObject({type:z.literal('foundryOrder'),supplierId:id,offerId:id,componentId:id,wafers:count.positive()}),
  z.strictObject({type:z.literal('cancelOrder'),orderId:id}),
  z.strictObject({type:z.literal('clearInventory'),inventoryId:id,quantity:count.positive(),unitPrice:money}),
@@ -93,7 +95,7 @@ function apply(s:GameState,companyId:string,a:GameAction):string|undefined{
  case 'skuAllocation':{owned(s.products,a.productId,companyId);for(const key of Object.keys(a.allocations))if(byId(s.skus,key).productId!==a.productId)throw new Error('SKU 不屬於指定產品。');for(const sku of s.skus.filter(x=>x.productId===a.productId))sku.allocation=a.allocations[sku.id]??0;break;}
  case 'component':selectComponent(s,companyId,a.productId,a.slot,a.componentId);break;
  case 'sourcing':setSourcing(s,companyId,a.productId,a.slot,a.allocations);break;
- case 'design':{const p=owned(s.products,a.productId,companyId);if(p.stage!=='design')throw new Error('硬體設計已進入工程流程，請建立新世代。');Object.assign(p.design,a.patch);p.design.aspect=p.design.height/p.design.width;if(a.autoLayout)p.design.parts=autoLayout(p.design);break;}
+ case 'design':{const p=owned(s.products,a.productId,companyId);if(p.stage!=='design')throw new Error('硬體設計已進入工程流程，請建立新世代。');Object.assign(p.design,a.patch);p.design.aspect=p.design.height/p.design.width;if(a.autoLayout){const battery=s.components.find(c=>c.id===p.components.battery),density=battery?(componentDetails(battery).energyDensity??700)/1_000_000:undefined;p.design.parts=autoLayout(p.design,density);}break;}
  case 'specifications':{const p=owned(s.products,a.productId,companyId);if(p.stage!=='design')throw new Error('工程開始後請建立新世代以變更產品規格。');Object.assign(p.specs,a.patch);break;}
  case 'productBrief':{const p=owned(s.products,a.productId,companyId);if(p.stage!=='design')throw new Error('工程開始後請建立新世代以變更產品定位。');if(a.releaseDay<s.day)throw new Error('目標上市日不可早於目前日期。');for(const regionId of a.markets)byId(s.regions,regionId);p.brief.segment=a.segment;p.brief.markets=[...a.markets];p.brief.releaseDay=a.releaseDay;p.brief.priority=a.priority;p.brief.targetPrice=[...a.targetPrice];break;}
  case 'productOS':{const p=owned(s.products,a.productId,companyId),os=byId(s.operatingSystems,a.osId),release=latestOSRelease(os);if(p.stage!=='design')throw new Error('工程開始後請建立新世代以變更作業系統。');if(os.companyId&&os.companyId!==companyId)throw new Error('尚未取得此作業系統的使用授權。');if(!release)throw new Error('此作業系統尚未發布。');p.specs.osId=os.id;p.specs.osVersion=release.version;break;}
@@ -111,6 +113,7 @@ function apply(s:GameState,companyId:string,a:GameAction):string|undefined{
  case 'addTeam':return addTeam(s,companyId,a.name,a.domain).id;
  case 'team':{const t=owned(s.teams,a.teamId,companyId);t.salary=a.salary;t.training=a.training;break;}
  case 'order':return orderComponent(s,companyId,a.supplierId,a.offerId,a.quantity,a.mode).id;
+ case 'batchOrder':return orderProductComponents(s,companyId,a.productId,a.units,a.mode).map(order=>order.id).join(',');
  case 'foundryOrder':return orderFoundry(s,companyId,a.supplierId,a.offerId,a.componentId,a.wafers).id;
  case 'cancelOrder':cancelOrder(s,companyId,a.orderId);break;
  case 'clearInventory':clearInventory(s,companyId,a.inventoryId,a.quantity,a.unitPrice);break;

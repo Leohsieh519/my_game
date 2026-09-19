@@ -10,7 +10,7 @@ import {addSKU,beginEngineering,createGeneration,createLine,launch,selectCompone
 import {allocateTeam,startResearch} from './research';
 
 const deviceTypes:Category[]=['phone','laptop','tablet'];
-const slots:Record<string,Category[]>={phone:['soc','ram','storage','display','sensor','battery','modem'],tablet:['soc','ram','storage','display','battery','modem'],laptop:['cpu','gpu','ram','storage','display','battery']};
+const slots:Record<string,Category[]>={phone:['soc','ram','storage','display','sensor','battery'],tablet:['soc','ram','storage','display','sensor','battery'],laptop:['cpu','gpu','ram','storage','display','battery']};
 
 function supplierChoice(s:GameState,company:Company,category:Category){
  const choices=activeSupplierOffers(s).filter(x=>x.component.category===category);
@@ -29,7 +29,7 @@ function replenish(s:GameState,company:Company,productId:string){
 function createPortfolio(s:GameState,company:Company,index:number){
  const category=deviceTypes[index%deviceTypes.length],line=createLine(s,company.id,`${company.brand} ${category==='phone'?'Phone':category==='laptop'?'Book':'Tab'}`,category,company.strategy.segment),product=createGeneration(s,company.id,line.id,`${company.brand} One`);
  const selected:Record<string,number>={};for(const slot of slots[category]??[]){const choice=supplierChoice(s,company,slot);if(!choice)continue;selectComponent(s,company.id,product.id,slot,choice.component.id);selected[slot]=choice.component.level;}
- const level=Math.max(1,...Object.values(selected));product.specs.cpuCores=category==='laptop'?2:4;product.specs.clock=category==='laptop'?1.2:1.5;product.specs.ram=Math.min(32,2**Math.min(5,1+Math.ceil(level/2)));product.specs.storage=Math.min(2048,32*2**Math.min(6,Math.ceil(level/2)));product.specs.refresh=Math.min(240,60+Math.floor(level/2)*30);product.specs.brightness=400+level*80;product.specs.npuTops=Math.max(0,(level-2)*5);product.specs.modem=yearOf(s)>=2019?'5G':'4G';product.design.cooling=category==='laptop'?45:22;product.design.parts=autoLayout(product.design);product.brief.targetPrice=company.strategy.segment==='budget'?[3500,9000]:company.strategy.segment==='premium'?[18000,45000]:[7000,24000];
+ const level=Math.max(1,...Object.values(selected));product.specs.ram=Math.min(32,2**Math.min(5,1+Math.ceil(level/2)));product.specs.storage=Math.min(2048,32*2**Math.min(6,Math.ceil(level/2)));product.specs.refresh=Math.min(240,60+Math.floor(level/2)*30);product.specs.brightness=400+level*80;product.specs.npuTops=Math.max(0,(level-2)*5);product.specs.modem=yearOf(s)>=2019?'5G':'4G';product.design.cooling=category==='laptop'?150:22;product.design.parts=autoLayout(product.design);product.brief.targetPrice=company.strategy.segment==='budget'?[3500,9000]:company.strategy.segment==='premium'?[18000,45000]:[7000,24000];
  for(const componentId of Object.values(product.components)){const choice=activeSupplierOffers(s).find(x=>x.component.id===componentId);if(choice)try{orderComponent(s,company.id,choice.supplier.id,choice.offer.id,choice.offer.moq,company.strategy.supplierMode);}catch{/* A valid product may wait for a later supply window. */}}
  beginEngineering(s,company.id,product.id);company.strategy.status='confirmed';company.strategy.confirmedDay=s.day;return product;
 }

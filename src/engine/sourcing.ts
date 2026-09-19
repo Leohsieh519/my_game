@@ -1,5 +1,6 @@
 import {assertAmount} from './finance';
 import {byId,clamp,type Category,type Component,type GameState,type Product} from './model';
+import {effectiveComponentSlots} from './hardware';
 
 export interface Source {component:Component;share:number}
 
@@ -18,18 +19,18 @@ export function setSourcing(s:GameState,companyId:string,productId:string,slot:C
  Object.assign(p.suppliers,allocations);p.components[slot]=entries.sort((a,b)=>b[1]-a[1])[0][0];p.sourcingCredit={};
 }
 
-export function sourcingUnitCost(s:GameState,p:Product){let total=0;for(const slot of Object.keys(p.components) as Category[])for(const source of sourcingForSlot(s,p,slot))total+=source.component.unitCost*source.share;return total;}
+export function sourcingUnitCost(s:GameState,p:Product){let total=0;for(const slot of effectiveComponentSlots(s,p))for(const source of sourcingForSlot(s,p,slot))total+=source.component.unitCost*source.share;return total;}
 
 export function sourcingReliability(s:GameState,p:Product){
- const slots=(Object.keys(p.components) as Category[]).map(slot=>sourcingForSlot(s,p,slot)).filter(x=>x.length);if(!slots.length)return 0.6;
+ const slots=effectiveComponentSlots(s,p).map(slot=>sourcingForSlot(s,p,slot)).filter(x=>x.length);if(!slots.length)return 0.6;
  return slots.reduce((sum,sources)=>{const base=sources.reduce((n,x)=>n+x.component.reliability*x.share,0),largest=Math.max(...sources.map(x=>x.share)),diversity=Math.min(0.06,(sources.length-1)*0.08*(1-largest));return sum+clamp(base+diversity);},0)/slots.length;
 }
 
-export function multiSourceCount(s:GameState,p:Product){return (Object.keys(p.components) as Category[]).reduce((n,slot)=>n+Math.max(0,sourcingForSlot(s,p,slot).length-1),0);}
+export function multiSourceCount(s:GameState,p:Product){return effectiveComponentSlots(s,p).reduce((n,slot)=>n+Math.max(0,sourcingForSlot(s,p,slot).length-1),0);}
 
 export function sourcingRequirements(s:GameState,p:Product,units:number){
  if(!Number.isInteger(units)||units<0)throw new Error('生產數量必須為非負整數。');const counts:Record<string,number>={},nextCredit={...(p.sourcingCredit??{})};
- for(const slot of Object.keys(p.components) as Category[]){const sources=sourcingForSlot(s,p,slot);if(!sources.length)continue;const rows=sources.map(({component,share})=>{const raw=units*share+(nextCredit[component.id]??0),count=Math.max(0,Math.floor(raw));return {id:component.id,raw,count};});let assigned=rows.reduce((n,x)=>n+x.count,0);
+ for(const slot of effectiveComponentSlots(s,p)){const sources=sourcingForSlot(s,p,slot);if(!sources.length)continue;const rows=sources.map(({component,share})=>{const raw=units*share+(nextCredit[component.id]??0),count=Math.max(0,Math.floor(raw));return {id:component.id,raw,count};});let assigned=rows.reduce((n,x)=>n+x.count,0);
   while(assigned<units){rows.sort((a,b)=>(b.raw-b.count)-(a.raw-a.count));rows[0].count++;assigned++;}
   while(assigned>units){rows.filter(x=>x.count>0).sort((a,b)=>(a.raw-a.count)-(b.raw-b.count))[0].count--;assigned--;}
   for(const row of rows){counts[row.id]=(counts[row.id]??0)+row.count;nextCredit[row.id]=row.raw-row.count;}
